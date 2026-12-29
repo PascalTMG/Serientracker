@@ -1,4 +1,7 @@
 {
-  "outputDirectory": "public",
-  "cleanUrls": true
+  "functions": {
+    "app.js": {
+      "includeFiles": "public/**"
+    }
+  }
 }

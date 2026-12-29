@@ -19,7 +19,7 @@ DATABASE_URL=postgresql://...
 Ohne `DATABASE_URL` funktioniert die App im lokalen Browser-Speichermodus; Daten werden dann nicht mit der Datenbank synchronisiert.
 
 ## Auf Vercel bereitstellen
-1. Repository in Vercel importieren (Framework: **Other**, Root Directory: Repository-Verzeichnis). Vercel verwendet Node.js 22 und führt `npm run build` als Syntaxprüfung aus.
+1. Repository in Vercel importieren (Root Directory: Repository-Verzeichnis). `app.js` ist der Node.js-Entrypoint und liefert die statischen Dateien aus `public/` sowie `/api/state` aus.
 2. Über den Vercel Marketplace eine Neon-PostgreSQL-Datenbank anbinden.
 3. Unter **Project Settings → Environment Variables** `DATABASE_URL` für Production und Preview setzen.
 4. Deployen. Die Tabelle `tracker_state` wird beim ersten API-Aufruf automatisch angelegt.
