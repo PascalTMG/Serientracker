@@ -3,7 +3,7 @@
 Mehrteilige Web-App für Vercel mit Node.js-API, Profilen, Filtern, Zeitstrahl und IMDb-Suche.
 
 ## Lokal starten
-Voraussetzungen: Node.js 22 und eine Neon-PostgreSQL-Datenbank.
+Voraussetzungen: Node.js 26 und eine Neon-PostgreSQL-Datenbank.
 
 ```bash
 npm install
