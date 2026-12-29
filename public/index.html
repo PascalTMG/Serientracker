@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Film- und Serien-Tracker mit Reihenfolgen, Profilen, Filtern und persönlicher Gesehen-Liste.">
+  <meta name="theme-color" content="#0d1030">
+  <title>Film- und Serien-Tracker</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/js/data.js" defer></script>
+  <script src="/js/app.js" defer></script>
+</head>
+<body>
+<div id="who">
+  <h2>Wer schaut gerade?</h2>
+  <div id="faces"></div>
+</div>
+<main>
+  <h1>Film- und Serien-Tracker</h1>
+  <div class="bar"><input type="text" id="q" placeholder="Titel oder Schauspieler suchen"></div>
+  <div class="bar">
+    <button type="button" onclick="document.getElementById('who').hidden=false">Profil wechseln</button>
+    <select id="pf" hidden aria-label="Profil"></select>
+  </div>
+  <div class="bar">
+    <select id="g" aria-label="Groesse">
+      <option value="">Alle Reihen</option>
+      <option value="big">Grosse Reihen</option>
+      <option value="small">Kleine Reihen</option>
+      <option value="anime">Anime</option>
+      <option value="myth">Mythologie</option>
+      <option value="par">Parodien &amp; Mel Brooks</option>
+    </select>
+    <select id="ge" aria-label="Genre"></select>
+    <select id="w" aria-label="Franchise">
+      <option>MCU</option>
+      <option>Stargate</option>
+      <option>Star Trek</option>
+    </select>
+  </div>
+  <div id="stat"></div>
+  <progress id="pr" value="0" max="1"></progress>
+  <div id="msg">Lade deinen Stand …</div>
+  <div class="bar">
+    <select id="f">
+      <option value="">Alle</option>
+      <option value="open">Noch offen</option>
+      <option value="Film">Nur Filme</option>
+      <option value="Serie">Nur Serien</option>
+    </select>
+  </div>
+  <p><input type="checkbox" id="tl"> Als Zeitstrahl anzeigen</p>
+  <div id="list"></div>
+  <form id="add">
+    <input type="text" id="t" placeholder="Eigenen Eintrag hinzufuegen" maxlength="100">
+    <select id="y"><option>Film</option><option>Serie</option><option>Special</option></select>
+    <button>Hinzufuegen</button>
+  </form>
+  <div class="bar">
+    <input type="text" id="pn" placeholder="Neuer Profilname" maxlength="20">
+    <button type="button" id="pb">Profil umbenennen</button>
+  </div>
+</main>
+</body>
+</html>

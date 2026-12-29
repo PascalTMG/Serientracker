@@ -4,9 +4,10 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": "22.x"
   },
   "scripts": {
+    "build": "node --check api/state.js && node --check public/js/data.js && node --check public/js/app.js",
     "dev": "npx vercel dev",
     "deploy": "npx vercel --prod"
   },

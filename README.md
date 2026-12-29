@@ -3,20 +3,28 @@
 Mehrteilige Web-App für Vercel mit Node.js-API, Profilen, Filtern, Zeitstrahl und IMDb-Suche.
 
 ## Lokal starten
-Voraussetzungen: Node.js 20 oder neuer und eine Neon-PostgreSQL-Datenbank.
+Voraussetzungen: Node.js 22 und eine Neon-PostgreSQL-Datenbank.
 
 ```bash
 npm install
 npx vercel dev
 ```
 
+Für Datenbanksynchronisierung lokal eine Datei `.env.local` mit dem Neon-Connection-String anlegen:
+
+```env
+DATABASE_URL=postgresql://...
+```
+
+Ohne `DATABASE_URL` funktioniert die App im lokalen Browser-Speichermodus; Daten werden dann nicht mit der Datenbank synchronisiert.
+
 ## Auf Vercel bereitstellen
-1. Repository in Vercel importieren (Framework: **Other**, Root Directory: Repository-Verzeichnis).
+1. Repository in Vercel importieren (Framework: **Other**, Root Directory: Repository-Verzeichnis). Vercel verwendet Node.js 22 und führt `npm run build` als Syntaxprüfung aus.
 2. Über den Vercel Marketplace eine Neon-PostgreSQL-Datenbank anbinden.
-3. Prüfen, dass `DATABASE_URL` für Production und Preview gesetzt ist.
+3. Unter **Project Settings → Environment Variables** `DATABASE_URL` für Production und Preview setzen.
 4. Deployen. Die Tabelle `tracker_state` wird beim ersten API-Aufruf automatisch angelegt.
 
-Die Daten werden pro Browser-Gerät über eine zufällige Geräte-ID gespeichert; zusätzlich gibt es eine lokale Sicherung. Ohne Datenbank läuft die Oberfläche im lokalen Modus. Für Synchronisierung zwischen Geräten und geschützte persönliche Konten ist als nächster Schritt Authentifizierung nötig.
+Die Daten werden pro Browser-Gerät über eine zufällige Geräte-ID gespeichert und zusätzlich lokal zwischengespeichert. Bei einem Datenbankausfall kann die App lokal weiterarbeiten. Die Geräte-ID ist keine Anmeldung: Für Synchronisierung zwischen Geräten und geschützte persönliche Konten ist Authentifizierung nötig.
 
 ## Struktur
 - `public/index.html` – Einstiegspunkt
