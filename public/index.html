@@ -17,7 +17,8 @@
 </div>
 <main>
   <h1>Film- und Serien-Tracker</h1>
-  <div class="bar"><input type="text" id="q" placeholder="Titel oder Schauspieler suchen"></div>
+  <div class="bar"><input type="search" id="q" placeholder="Titel, Schauspieler oder Regisseur suchen"></div>
+  <div id="people" class="people-results" aria-live="polite"></div>
   <div class="bar">
     <button type="button" onclick="document.getElementById('who').hidden=false">Profil wechseln</button>
     <select id="pf" hidden aria-label="Profil"></select>
@@ -32,6 +33,16 @@
       <option value="par">Parodien &amp; Mel Brooks</option>
     </select>
     <select id="ge" aria-label="Genre"></select>
+    <select id="mg" aria-label="Film- oder Seriengenre">
+      <option value="">Alle Film- und Seriengenres</option>
+      <option>Action</option><option>Abenteuer</option><option>Animation</option><option>Komödie</option>
+      <option>Krimi</option><option>Dokumentarfilm</option><option>Drama</option><option>Familie</option>
+      <option>Fantasy</option><option>Historie</option><option>Horror</option><option>Musik</option>
+      <option>Mystery</option><option>Liebesfilm</option><option>Science Fiction</option><option>TV-Film</option>
+      <option>Thriller</option><option>Krieg</option><option>Western</option><option>Action &amp; Adventure</option>
+      <option>Kids</option><option>News</option><option>Reality</option><option>Soap</option>
+      <option>Talk</option><option>War &amp; Politics</option>
+    </select>
     <select id="w" aria-label="Franchise">
       <option>MCU</option>
       <option>Stargate</option>
@@ -58,7 +69,14 @@
       <option value="Serie">Nur Serien</option>
     </select>
   </div>
-  <p><input type="checkbox" id="tl"> Als Zeitstrahl anzeigen</p>
+  <p class="bar timeline-controls">
+    <label class="timeline-toggle"><input type="checkbox" id="tl"> Als Zeitstrahl anzeigen</label>
+    <select id="timelineOrder" aria-label="Timeline-Sortierung" hidden>
+      <option value="story">Handlungsreihenfolge</option>
+      <option value="release">Veröffentlichungsreihenfolge</option>
+    </select>
+  </p>
+  <p id="timelineNote" class="hint" hidden>Handlungsreihenfolgen sind vorläufig kuratiert und noch nicht extern verifiziert. Der Katalog ist nicht vollständig.</p>
   <div id="list"></div>
   <form id="add">
     <input type="text" id="t" placeholder="Eigenen Eintrag hinzufuegen" maxlength="100">

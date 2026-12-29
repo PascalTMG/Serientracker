@@ -482,3 +482,6 @@ const NEB=new Set("Two in Black Belt|Fists and Guts|The Cannonball Run|Cannonbal
 const neben=t=>NEB.has(t)||IM[t]?.[1]<1976;
 more["Jackie Chan – Nebenrollen, Cameos & Stimme"]=more["Jackie Chan"].filter(([t])=>neben(t));
 more["Jackie Chan"]=more["Jackie Chan"].filter(([t])=>!neben(t));
+const doctorWhoClassicSeasons=Array.from({length:26},(_,i)=>"~Doctor Who (Classic 1963) – Staffel "+(i+1)).join("|");
+const doctorWhoRevivalSeasons=Array.from({length:15},(_,i)=>"~Doctor Who (Revival 2005) – Staffel "+(i+1)).join("|");
+more["Doctor Who"]=L("~Doctor Who – Classic Series (1963–1989)|Doctor Who (1965)|Daleks’ Invasion Earth: 2150 A.D.|"+doctorWhoClassicSeasons+"|Doctor Who (1996 TV-Film)|"+doctorWhoRevivalSeasons+"|~The Curse of Fatal Death|~Scream of the Shalka|~The Sarah Jane Adventures|~K-9|~Torchwood|~Class|~The Infinite Quest|~Dreamland|~Daleks!|~Tales of the TARDIS|~The War Between the Land and the Sea");
