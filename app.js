@@ -13,7 +13,8 @@ const contentTypes = {
 };
 
 function send(res, status, message) {
-  res.status(status).setHeader("Content-Type", "text/plain; charset=utf-8");
+  res.statusCode = status;
+  res.setHeader("Content-Type", "text/plain; charset=utf-8");
   res.end(message);
 }
 
@@ -53,7 +54,7 @@ export default async function handler(req, res) {
     return send(res, 500, "Unable to read file");
   }
 
-  res.status(200);
+  res.statusCode = 200;
   res.setHeader("Content-Type", contentTypes[path.extname(filePath)] || "application/octet-stream");
   res.setHeader("Content-Length", content.length);
   res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
