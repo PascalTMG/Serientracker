@@ -56,13 +56,112 @@ function items(w=$("w").value){
  Object.keys(state).filter(k=>k.startsWith("c-")&&((s=>/^(DCU|DCEU|Batman)/.test(s)?"DC Universe":s)(state[k].w||"MCU"))===w).sort().forEach(k=>a.push({id:k,t:state[k].t,y:state[k].y}));
  return a}
 let pr="";
-try{pr=localStorage.getItem("profil")||""}catch(e){}
-if(!["","p2-","p3-","p4-"].includes(pr))pr="";
-const PF=["","p2-","p3-","p4-"];
-try{if(localStorage.getItem("profil")!==null)document.getElementById("who").hidden=true}catch(e){}
-function profiles(){const n=state.profiles?.n||["Pascal","Baby","Profil 3","Profil 4"];
- $("pf").replaceChildren(...n.map((x,i)=>new Option(x,PF[i])));$("pf").value=pr;
- $("faces").replaceChildren(...n.map((x,i)=>{const b=document.createElement("button"),c=document.createElement("b"),s=document.createElement("span");b.type="button";c.textContent=x.slice(0,1).toUpperCase();c.style?.setProperty("--h",[200,330,30,140][i]);s.textContent=x;b.append(c,s);b.onclick=()=>{pr=PF[i];try{localStorage.setItem("profil",pr)}catch(e){}$("who").hidden=true;draw()};return b}))}
+const PF=["p1-","p2-","p3-","p4-"],PK=["p1","p2","p3","p4"];
+let profileInfo=PK.map((key,i)=>({key,name:["Pascal","Baby","Profil 3","Profil 4"][i],hasPin:false}));
+let profileToken="",activeProfileKey="",signedInUser=null,selectedProfile=null,signingUp=false;
+function api(path,{profileToken:tokenOverride,...options}={}){
+ const headers=new Headers(options.headers||{});
+ headers.set("Accept","application/json");
+ if(options.body)headers.set("Content-Type","application/json");
+ const token=tokenOverride??profileToken;
+ if(token)headers.set("X-Profile-Token",token);
+ return fetch(path,{...options,headers,credentials:"same-origin"}).then(async response=>{
+  const data=await response.json().catch(()=>({}));
+  if(response.status===401&&signedInUser){
+   signedInUser=null;profileToken="";activeProfileKey="";ready=false;
+   Object.keys(state).forEach(id=>delete state[id]);
+   $("appMain").hidden=true;$("who").hidden=true;$("authPanel").hidden=false;
+   $("authMessage").textContent="Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.";
+  }
+  if(response.status===403&&/Unlock this profile|Profil zuerst mit der PIN/.test(data.error||"")){
+   profileChooser("Bitte Profil erneut entsperren.");
+  }
+  if(!response.ok)throw new Error(data.error||"Serverfehler ("+response.status+")");
+  return data;
+ });
+}
+function profiles(){
+ $("pf").replaceChildren(...profileInfo.map((profile,i)=>new Option(profile.name,PF[i])));
+ $("pf").value=pr;
+ $("faces").replaceChildren(...profileInfo.map((profile,i)=>{
+  const b=document.createElement("button"),c=document.createElement("b"),s=document.createElement("span");
+  b.type="button";c.textContent=profile.name.slice(0,1).toUpperCase();c.style?.setProperty("--h",[200,330,30,140][i]);s.textContent=profile.name;
+  b.append(c,s);b.onclick=()=>selectProfile(profile);return b
+ }));
+}
+function showPin(profile){
+ profileToken="";activeProfileKey="";pr="";ready=false;serverConnected=false;
+ $("appMain").hidden=true;
+ selectedProfile=profile;
+ $("faces").hidden=true;
+ $("pinChangeForm").hidden=true;
+ $("pinForm").hidden=false;
+ $("pinMessage").textContent="";
+ $("profilePin").value="";
+ $("profilePinConfirm").value="";
+ $("profilePinConfirm").hidden=profile.hasPin;
+ $("pinLabel").textContent=profile.hasPin
+  ?profile.name+"-PIN eingeben."
+  :profile.name+": Lege eine 4- bis 12-stellige PIN fest.";
+ $("pinSubmit").textContent=profile.hasPin?"Entsperren":"PIN festlegen";
+ $("profilePin").focus();
+}
+function profileChooser(message="Wer schaut gerade?"){
+ profileToken="";activeProfileKey="";pr="";
+ $("activeProfile").textContent="";
+ $("pinForm").hidden=true;$("pinChangeForm").hidden=true;$("faces").hidden=false;
+ $("who").querySelector("h2").textContent=message;
+ $("who").hidden=false;$("appMain").hidden=true;
+ profiles();
+}
+async function selectProfile(profile){
+ if(!signedInUser)return;
+ await queue;
+ showPin(profile);
+}
+async function unlockSelectedProfile(){
+ if(!selectedProfile)return;
+ const pin=$("profilePin").value;
+ if(!/^\d{4,12}$/.test(pin)){ $("pinMessage").textContent="Die PIN muss aus 4 bis 12 Ziffern bestehen.";return }
+ try{
+  let result;
+  if(selectedProfile.hasPin){
+   result=await api("/api/profiles",{method:"POST",body:JSON.stringify({action:"unlock",profileKey:selectedProfile.key,pin})});
+  }else{
+   if(pin!==$("profilePinConfirm").value){$("pinMessage").textContent="Die PIN-Eingaben stimmen nicht überein.";return}
+   result=await api("/api/profiles",{method:"POST",body:JSON.stringify({action:"setPin",profileKey:selectedProfile.key,pin})});
+  }
+  profileToken=result.profileToken;activeProfileKey=selectedProfile.key;pr=PF[PK.indexOf(activeProfileKey)];
+  profileInfo[PK.indexOf(activeProfileKey)]=result.profile;
+  $("activeProfile").textContent=selectedProfile.name;
+  $("who").hidden=true;$("appMain").hidden=false;
+  await loadProfileState();
+ }catch(error){$("pinMessage").textContent=error.message}
+}
+async function loadProfileState(){
+ ready=false;serverConnected=false;
+ Object.keys(state).forEach(id=>delete state[id]);
+ draw();
+ try{
+  localStateKey=`tracker-state:${signedInUser.id}:${activeProfileKey}`;
+  pendingStorageKey=`tracker-pending:${signedInUser.id}:${activeProfileKey}`;
+  try{
+   const queued=JSON.parse(localStorage.getItem(pendingStorageKey)||"[]");
+   pendingWrites=Array.isArray(queued)?queued.filter(entry=>entry&&typeof entry.id==="string"&&entry.value&&typeof entry.value==="object"):[];
+  }catch{pendingWrites=[]}
+  const remote=await api("/api/state?profile="+encodeURIComponent(activeProfileKey));
+  Object.keys(state).forEach(id=>delete state[id]);
+  Object.assign(state,remote);
+  pendingWrites.forEach(entry=>{state[entry.id]=entry.value});
+  profileInfo=profileInfo.map((profile,i)=>({...profile,name:remote.profiles?.n?.[i]||profile.name}));
+  ready=true;serverConnected=true;
+  persistCache();$("msg").textContent="Mit Supabase synchronisiert.";
+  draw();await flushPending();await migrateLegacyData();
+ }catch(error){
+  $("msg").textContent="Supabase-Synchronisierung fehlgeschlagen: "+error.message;
+  draw();
+ }
+}
 function actors(){const r={"Jackie Chan":["Jackie Chan","Jackie Chan – Nebenrollen, Cameos & Stimme"],"Bruce Lee":["Bruce Lee"],"Bud Spencer":["Bud Spencer & Terence Hill","Bud Spencer (Solo)"],"Terence Hill":["Bud Spencer & Terence Hill","Terence Hill (Solo)"]};
  return Object.fromEntries(Object.entries(r).map(([n,w])=>[n,w.flatMap(x=>items(x).map(i=>i.id))]))}
 const mediaCache=new Map(),mediaRequests=new Map(),posterQueue=[];
@@ -362,48 +461,83 @@ function draw(){
   else queuePoster(image);
  });
 }
-let queue=Promise.resolve();
-let ready=false;
-let serverConnected=false;
-let deviceId="";
-let localStateKey="";
-let pendingStorageKey="";
-let pendingWrites=[];
+let queue=Promise.resolve(),ready=false,serverConnected=false,pendingWrites=[];
+let localStateKey="",pendingStorageKey="";
+function persistCache(){
+ try{
+  localStorage.setItem(localStateKey,JSON.stringify(state));
+  localStorage.setItem(pendingStorageKey,JSON.stringify(pendingWrites));
+ }catch{}
+}
 function save(id,v){
- if(!ready)return;
- const old=state[id];state[id]=v;draw();
+ if(!ready||!profileToken)return;
+ const activeToken=profileToken;
+ state[id]=v;draw();
+ pendingWrites=pendingWrites.filter(entry=>entry.id!==id);
+ pendingWrites.push({id,value:v});
+ persistCache();
  queue=queue.then(async()=>{
-  let serverSaved=false;
-  let serverError=false;
-  if(serverConnected){
-   try{
-    const response=await fetch("/api/state?device="+encodeURIComponent(deviceId),{
-     method:"POST",
-     headers:{"Content-Type":"application/json"},
-     body:JSON.stringify({id,value:v})
-    });
-    if(!response.ok)throw new Error("Server returned "+response.status);
-    serverSaved=true;
-   }catch(e){serverConnected=false;serverError=true}
-  }
   try{
-   if(serverSaved){
+   await api("/api/state",{method:"POST",profileToken:activeToken,body:JSON.stringify({id,value:v})});
    pendingWrites=pendingWrites.filter(entry=>entry.id!==id);
-   }else{
-   pendingWrites=pendingWrites.filter(entry=>entry.id!==id);
-   pendingWrites.push({id,value:v});
-   }
-   localStorage.setItem(pendingStorageKey,JSON.stringify(pendingWrites));
-   localStorage.setItem(localStateKey,JSON.stringify(state));
-   $("msg").textContent=serverSaved?"Gespeichert":serverError?"Lokal gespeichert; Server-Speicherung fehlgeschlagen.":"Lokal gespeichert; Server nicht verbunden.";
-  }catch(e){
-   if(serverSaved){$("msg").textContent="Auf dem Server gespeichert; lokaler Cache nicht verfügbar.";return}
-   if(state[id]===v){if(old)state[id]=old;else delete state[id];draw()}
-   $("msg").textContent="Speichern fehlgeschlagen: lokaler Speicher ist nicht verfügbar.";
+   persistCache();serverConnected=true;
+   $("msg").textContent="Mit Supabase gespeichert.";
+  }catch(error){
+   serverConnected=false;
+   $("msg").textContent="Lokal vorgemerkt; Supabase-Speicherung fehlgeschlagen: "+error.message;
   }
- })}
-$("pf").onchange=()=>{pr=$("pf").value;try{localStorage.setItem("profil",pr)}catch(e){}draw()};
-$("pb").onclick=()=>{const v=$("pn").value.trim();if(!v||!ready)return;const n=[...(state.profiles?.n||["Pascal","Baby","Profil 3","Profil 4"])];n[PF.indexOf(pr)]=v;$("pn").value="";save("profiles",{n})};
+ });
+}
+async function flushPending(){
+ for(const entry of [...pendingWrites]){
+  try{
+   await api("/api/state",{method:"POST",body:JSON.stringify(entry)});
+   pendingWrites=pendingWrites.filter(item=>item.id!==entry.id);
+  }catch(error){
+   $("msg").textContent="Lokale Änderungen noch nicht synchronisiert: "+error.message;
+   persistCache();return;
+  }
+ }
+ persistCache();
+}
+async function migrateLegacyData(){
+ const marker="tracker-migrated:"+signedInUser.id;
+ try{if(localStorage.getItem(marker))return}catch{return}
+ let entries=[];
+ try{
+  const deviceId=localStorage.getItem("tracker-device")||"";
+  if(/^[A-Za-z0-9_-]{16,80}$/.test(deviceId)){
+   const cached=JSON.parse(localStorage.getItem("tracker-state:"+deviceId)||"{}");
+   if(cached&&typeof cached==="object"&&!Array.isArray(cached)){
+    entries=Object.entries(cached).map(([id,value])=>({id,value}));
+   }
+   const queued=JSON.parse(localStorage.getItem("tracker-pending:"+deviceId)||"[]");
+   if(Array.isArray(queued))entries.push(...queued);
+    const profileEntry=entries.find(entry=>entry?.id==="profiles"&&Array.isArray(entry.value?.n));
+    if(profileEntry)await api("/api/profiles",{method:"POST",body:JSON.stringify({action:"importLegacyNames",names:profileEntry.value.n})});
+  }
+  if(entries.length){
+   await api("/api/state",{method:"POST",body:JSON.stringify({action:"importLegacy",entries})});
+   const remote=await api("/api/state?profile="+encodeURIComponent(activeProfileKey));
+   Object.keys(state).forEach(id=>delete state[id]);Object.assign(state,remote);
+   profileInfo=await api("/api/profiles");
+   draw();
+  }
+  localStorage.setItem(marker,"1");
+ }catch(error){$("msg").textContent="Alte lokale Daten konnten nicht vollständig importiert werden: "+error.message}
+}
+$("pf").onchange=()=>selectProfile(profileInfo[PF.indexOf($("pf").value)]);
+$("switchProfile").onclick=()=>{
+ profileChooser();
+};
+$("pb").onclick=async()=>{
+ const name=$("pn").value.trim();if(!name||!ready||!activeProfileKey)return;
+ try{
+  const result=await api("/api/profiles",{method:"POST",body:JSON.stringify({action:"rename",profileKey:activeProfileKey,name})});
+  const index=PK.indexOf(activeProfileKey);profileInfo[index]=result.profile;
+  $("activeProfile").textContent=result.profile.name;$("pn").value="";profiles();draw();
+ }catch(error){$("msg").textContent="Profilname konnte nicht gespeichert werden: "+error.message}
+};
 $("posterRetry").onclick=()=>{
  posterUnavailable=false;mediaCache.clear();posterStatus("Poster werden erneut gesucht.");
  const images=$("list").querySelectorAll("img.poster");
@@ -436,78 +570,68 @@ $("f").onchange=()=>{
 };
 $("w").onchange=draw;
 $("add").onsubmit=e=>{e.preventDefault();const t=$("t").value.trim();if(!t||!ready)return;save("c-"+Date.now(),{t,y:$("y").value,w:$("w").value,done:false});$("t").value=""};
+$("pinForm").onsubmit=async e=>{e.preventDefault();await unlockSelectedProfile()};
+$("pinCancel").onclick=()=>{$("pinForm").hidden=true;$("faces").hidden=false;$("pinMessage").textContent=""};
+$("pinChange").onclick=()=>{
+ if(!profileToken)return;
+ $("who").hidden=false;$("faces").hidden=true;$("pinForm").hidden=true;
+ $("pinChangeMessage").textContent="";$("pinChangeForm").hidden=false;$("oldProfilePin").focus();
+};
+$("pinChangeCancel").onclick=()=>{$("pinChangeForm").hidden=true;$("faces").hidden=false};
+$("pinChangeForm").onsubmit=async e=>{
+ e.preventDefault();
+ const oldPin=$("oldProfilePin").value,pin=$("newProfilePin").value;
+ if(pin!==$("newProfilePinConfirm").value){$("pinChangeMessage").textContent="Die neuen PIN-Eingaben stimmen nicht überein.";return}
+ try{
+  const result=await api("/api/profiles",{method:"POST",body:JSON.stringify({action:"setPin",profileKey:activeProfileKey,oldPin,pin})});
+  profileToken=result.profileToken;$("pinChangeForm").hidden=true;$("who").hidden=true;
+  $("oldProfilePin").value="";$("newProfilePin").value="";$("newProfilePinConfirm").value="";
+  $("msg").textContent="Profil-PIN geändert.";
+ }catch(error){$("pinChangeMessage").textContent=error.message}
+};
+$("authMode").onclick=()=>{
+ signingUp=!signingUp;
+ $("authTitle").textContent=signingUp?"Konto erstellen":"Anmelden";
+ $("authSubmit").textContent=signingUp?"Registrieren":"Anmelden";
+ $("authMode").textContent=signingUp?"Zur Anmeldung":"Neues Konto erstellen";
+ $("authPassword").autocomplete=signingUp?"new-password":"current-password";
+};
+$("authForm").onsubmit=async e=>{
+ e.preventDefault();
+ const action=signingUp?"signUp":"signIn";
+ $("authMessage").textContent="Anfrage wird verarbeitet …";
+ try{
+  const result=await fetch("/api/auth",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,email:$("authEmail").value,password:$("authPassword").value})});
+  const data=await result.json().catch(()=>({}));
+  if(!result.ok)throw new Error(data.error||"Anmeldung fehlgeschlagen");
+  if(data.confirmationRequired){$("authMessage").textContent="Bitte bestätige zuerst deine E-Mail-Adresse und melde dich danach an.";return}
+  signedInUser=data.user;
+  profileInfo=await api("/api/profiles");
+  $("authPanel").hidden=true;$("who").querySelector("h2").textContent="Wer schaut gerade?";
+  profileChooser();
+  $("authPanel").hidden=true;
+ }catch(error){$("authMessage").textContent=error.message}
+};
+$("signOut").onclick=async()=>{
+ try{await fetch("/api/auth",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"logout"})})}catch{}
+ signedInUser=null;profileToken="";activeProfileKey="";ready=false;serverConnected=false;
+ Object.keys(state).forEach(id=>delete state[id]);
+ $("appMain").hidden=true;$("who").hidden=true;$("authPanel").hidden=false;
+ $("authMessage").textContent="Du wurdest abgemeldet.";
+};
 draw();
 (async()=>{
  try{
-  deviceId=localStorage.getItem("tracker-device")||"";
-  if(!/^[A-Za-z0-9_-]{16,80}$/.test(deviceId)){
-   const bytes=crypto.getRandomValues(new Uint8Array(16));
-   deviceId=Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
-   localStorage.setItem("tracker-device",deviceId);
-  }
-  localStateKey="tracker-state:"+deviceId;
-  pendingStorageKey="tracker-pending:"+deviceId;
- }catch(e){
-  deviceId="";
-  localStateKey="";
-  pendingStorageKey="";
+  const result=await fetch("/api/auth",{credentials:"same-origin",headers:{Accept:"application/json"}});
+  const data=await result.json().catch(()=>({}));
+  if(!result.ok)throw new Error(data.error||"Bitte melde dich an.");
+  signedInUser=data.user;
+  profileInfo=await api("/api/profiles");
+  $("authPanel").hidden=true;
+  profileChooser();
+ }catch(error){
+  $("authPanel").hidden=false;
+  $("authMessage").textContent=error.message==="Sign in required"?"Bitte melde dich an.":error.message;
  }
-
- let cached={};
- if(pendingStorageKey){
-  try{
-   const parsed=JSON.parse(localStorage.getItem(pendingStorageKey)||"[]");
-   if(Array.isArray(parsed))pendingWrites=parsed.filter(entry=>
-    entry&&typeof entry.id==="string"&&entry.value&&typeof entry.value==="object"&&!Array.isArray(entry.value)
-   );
-  }catch(e){}
- }
- if(localStateKey){
-  try{
-   const parsed=JSON.parse(localStorage.getItem(localStateKey)||"{}");
-   if(parsed&&typeof parsed==="object"&&!Array.isArray(parsed))cached=parsed;
-  }catch(e){}
- }
- Object.assign(state,cached);
- let status="Lokaler Modus: keine Serververbindung.";
- if(deviceId){
-  try{
-   const response=await fetch("/api/state?device="+encodeURIComponent(deviceId),{headers:{Accept:"application/json"}});
-   if(!response.ok)throw new Error("Server returned "+response.status);
-   const remote=await response.json();
-   if(!remote||typeof remote!=="object"||Array.isArray(remote))throw new Error("Ungültige Serverantwort");
-   Object.assign(state,remote);
-   serverConnected=true;
-   const recover=new Map(pendingWrites.map(entry=>[entry.id,entry.value]));
-   for(const [id,value] of Object.entries(cached)){
-    if(!Object.hasOwn(remote,id)&&!recover.has(id))recover.set(id,value);
-   }
-   for(const [id,value] of recover){
-    state[id]=value;
-    const result=await fetch("/api/state?device="+encodeURIComponent(deviceId),{
-     method:"POST",
-     headers:{"Content-Type":"application/json"},
-     body:JSON.stringify({id,value})
-    });
-    if(!result.ok)throw new Error("Synchronisierung fehlgeschlagen");
-   }
-   pendingWrites=[];
-   status="Mit Vercel synchronisiert.";
-  }catch(e){
-   serverConnected=false;
-   status="Lokal gespeichert; Datenbank nicht erreichbar.";
-  }
-  if(serverConnected){
-   try{
-    localStorage.setItem(pendingStorageKey,JSON.stringify(pendingWrites));
-    localStorage.setItem(localStateKey,JSON.stringify(state));
-   }
-   catch(e){status="Mit Vercel synchronisiert; lokaler Cache nicht verfügbar."}
-  }
- }else{
-  status="Lokal gespeichert; Browser-Speicher ist nicht verfügbar.";
- }
- ready=true;
- $("msg").textContent=status;
  draw();
 })();

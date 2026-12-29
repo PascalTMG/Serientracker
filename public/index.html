@@ -11,17 +11,48 @@
   <script src="/js/app.js" defer></script>
 </head>
 <body>
-<div id="who">
+<section id="authPanel" aria-labelledby="authTitle">
+  <h1 id="authTitle">Anmelden</h1>
+  <p>Mit deinem Supabase-Konto auf den gemeinsamen Tracker zugreifen.</p>
+  <form id="authForm">
+    <input type="email" id="authEmail" autocomplete="email" placeholder="E-Mail-Adresse" required maxlength="254">
+    <input type="password" id="authPassword" autocomplete="current-password" placeholder="Passwort (mindestens 8 Zeichen)" required minlength="8" maxlength="128">
+    <button id="authSubmit">Anmelden</button>
+  </form>
+  <button type="button" id="authMode">Neues Konto erstellen</button>
+  <p id="authMessage" role="status"></p>
+</section>
+<div id="who" hidden>
   <h2>Wer schaut gerade?</h2>
   <div id="faces"></div>
+  <form id="pinForm" hidden>
+    <p id="pinLabel"></p>
+    <input type="password" id="profilePin" inputmode="numeric" autocomplete="off" placeholder="Profil-PIN" pattern="[0-9]{4,12}" minlength="4" maxlength="12" required>
+    <input type="password" id="profilePinConfirm" inputmode="numeric" autocomplete="off" placeholder="PIN wiederholen" pattern="[0-9]{4,12}" minlength="4" maxlength="12" hidden>
+    <button id="pinSubmit">Entsperren</button>
+    <button type="button" id="pinCancel">Abbrechen</button>
+    <p id="pinMessage" role="status"></p>
+  </form>
+  <form id="pinChangeForm" hidden>
+    <p>Aktuelle PIN und neue PIN eingeben.</p>
+    <input type="password" id="oldProfilePin" inputmode="numeric" autocomplete="off" placeholder="Bisherige PIN" pattern="[0-9]{4,12}" minlength="4" maxlength="12" required>
+    <input type="password" id="newProfilePin" inputmode="numeric" autocomplete="new-password" placeholder="Neue PIN" pattern="[0-9]{4,12}" minlength="4" maxlength="12" required>
+    <input type="password" id="newProfilePinConfirm" inputmode="numeric" autocomplete="new-password" placeholder="Neue PIN wiederholen" pattern="[0-9]{4,12}" minlength="4" maxlength="12" required>
+    <button>PIN ändern</button>
+    <button type="button" id="pinChangeCancel">Abbrechen</button>
+    <p id="pinChangeMessage" role="status"></p>
+  </form>
+  <button type="button" id="signOut">Abmelden</button>
 </div>
-<main>
+<main id="appMain" hidden>
   <h1>Film- und Serien-Tracker</h1>
   <div class="bar"><input type="search" id="q" placeholder="Titel, Schauspieler oder Regisseur suchen"></div>
   <div id="people" class="people-results" aria-live="polite"></div>
   <div class="bar">
-    <button type="button" onclick="document.getElementById('who').hidden=false">Profil wechseln</button>
+    <button type="button" id="switchProfile">Profil wechseln</button>
+    <button type="button" id="pinChange">PIN ändern</button>
     <select id="pf" hidden aria-label="Profil"></select>
+    <span id="activeProfile"></span>
   </div>
   <div class="bar">
     <select id="g" aria-label="Groesse">
