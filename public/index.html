@@ -41,6 +41,15 @@
   <div id="stat"></div>
   <progress id="pr" value="0" max="1"></progress>
   <div id="msg">Lade deinen Stand …</div>
+  <details class="poster-settings">
+    <summary>Poster &amp; TMDb</summary>
+    <p class="hint">Poster werden bei sichtbaren Titeln automatisch geladen. Hinterlege dafür den TMDb Read-Access-Token in Vercel als Environment Variable <code>TMDB_READ_ACCESS_TOKEN</code>. Der Token wird serverseitig verwendet und nicht an den Browser ausgegeben.</p>
+    <div class="bar">
+      <button type="button" id="posterRetry">Poster erneut laden</button>
+      <span id="posterStatus" class="hint" role="status">Poster werden bei Bedarf gesucht.</span>
+    </div>
+    <p class="hint">Bilder: <a href="https://www.themoviedb.org/" target="_blank" rel="noopener">The Movie Database (TMDb)</a>.</p>
+  </details>
   <div class="bar">
     <select id="f">
       <option value="">Alle</option>

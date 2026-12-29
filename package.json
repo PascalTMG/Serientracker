@@ -8,7 +8,7 @@
     "node": "26.x"
   },
   "scripts": {
-    "build": "node --check app.js && node --check api/state.js && node --check public/js/data.js && node --check public/js/app.js",
+    "build": "node --check app.js && node --check api/state.js && node --check api/posters.js && node --check public/js/data.js && node --check public/js/app.js",
     "dev": "npx vercel dev",
     "deploy": "npx vercel --prod"
   },

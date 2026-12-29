@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import postersHandler from "./api/posters.js";
 import stateHandler from "./api/state.js";
 
 const publicDirectory = path.join(path.dirname(fileURLToPath(import.meta.url)), "public");
@@ -20,9 +21,9 @@ function send(res, status, message) {
 
 export default async function handler(req, res) {
   const url = new URL(req.url || "/", `https://${req.headers.host || "localhost"}`);
-  if (url.pathname === "/api/state" || url.pathname === "/api/state/") {
-    return stateHandler(req, res);
-  }
+  const apiPath = url.pathname.replace(/\/+$/, "") || "/";
+  if (apiPath === "/api/state") return stateHandler(req, res);
+  if (apiPath === "/api/posters") return postersHandler(req, res);
 
   if (req.method !== "GET" && req.method !== "HEAD") {
     res.setHeader("Allow", "GET, HEAD");

@@ -65,18 +65,99 @@ function profiles(){const n=state.profiles?.n||["Pascal","Baby","Profil 3","Prof
  $("faces").replaceChildren(...n.map((x,i)=>{const b=document.createElement("button"),c=document.createElement("b"),s=document.createElement("span");b.type="button";c.textContent=x.slice(0,1).toUpperCase();c.style?.setProperty("--h",[200,330,30,140][i]);s.textContent=x;b.append(c,s);b.onclick=()=>{pr=PF[i];try{localStorage.setItem("profil",pr)}catch(e){}$("who").hidden=true;draw()};return b}))}
 function actors(){const r={"Jackie Chan":["Jackie Chan","Jackie Chan – Nebenrollen, Cameos & Stimme"],"Bruce Lee":["Bruce Lee"],"Bud Spencer":["Bud Spencer & Terence Hill","Bud Spencer (Solo)"],"Terence Hill":["Bud Spencer & Terence Hill","Terence Hill (Solo)"]};
  return Object.fromEntries(Object.entries(r).map(([n,w])=>[n,w.flatMap(x=>items(x).map(i=>i.id))]))}
+const posterCache=new Map(),posterRequests=new Map(),posterQueue=[];
+let posterUnavailable=false,posterRequestsActive=0;
+function posterStatus(message){$("posterStatus").textContent=message}
+function posterTitle(item){
+ return (IM[item.t]?.[0]||item.t)
+  .replace(/^Anime\s*[–-]\s*/i,"")
+  .replace(/ – Teil \d+$/,"")
+  .replace(/\s*\((?:Staffel|Serie|Film|19|20)[^)]*\)/gi,"")
+  .trim()
+}
+function normalizedMediaTitle(title){
+ return title.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"")
+}
+async function findPoster(item){
+ if(posterUnavailable)return null;
+ const title=posterTitle(item),kind=item.y===S?"tv":"movie",year=IM[item.t]?.[1]||"";
+ const cacheKey=[kind,title,year].join("|");
+ if(posterCache.has(cacheKey))return posterCache.get(cacheKey);
+ if(posterRequests.has(cacheKey))return posterRequests.get(cacheKey);
+ const request=(async()=>{
+  const params=new URLSearchParams({kind,query:title});
+  if(year)params.set("year",year);
+  const response=await fetch("/api/posters?"+params);
+  if(response.status===503){
+   posterUnavailable=true;
+   posterStatus("TMDb-Zugang fehlt. TMDB_READ_ACCESS_TOKEN in Vercel setzen.");
+   return null;
+  }
+  if(!response.ok)throw new Error("Poster-API antwortete mit HTTP "+response.status);
+  const payload=await response.json();
+  const wanted=normalizedMediaTitle(title);
+  const result=(Array.isArray(payload.results)?payload.results:[]).find(entry=>
+   entry.posterPath&&[entry.title,entry.originalTitle].some(value=>value&&normalizedMediaTitle(value)===wanted)
+  );
+  return result?.posterPath||null;
+ })().catch(error=>{
+  console.error("Poster konnten nicht geladen werden:",error);
+  posterStatus("TMDb-Poster konnten nicht geladen werden. Bitte Verbindung prüfen.");
+  return null;
+ }).then(result=>{
+  posterCache.set(cacheKey,result);
+  return result;
+ }).finally(()=>posterRequests.delete(cacheKey));
+ posterRequests.set(cacheKey,request);
+ return request;
+}
+async function loadPoster(image){
+ const item={t:image.dataset.posterTitle,y:image.dataset.posterKind==="tv"?S:F};
+ const posterPath=await findPoster(item);
+ if(posterPath&&image.isConnected){
+  image.src="https://image.tmdb.org/t/p/w342"+posterPath;
+  posterStatus("Poster werden von TMDb geladen.");
+ }
+}
+function queuePoster(image){
+ posterQueue.push(image);
+ drainPosterQueue();
+}
+function drainPosterQueue(){
+ while(posterRequestsActive<3&&posterQueue.length){
+  const image=posterQueue.shift();
+  if(!image.isConnected||posterUnavailable)continue;
+  posterRequestsActive++;
+  loadPoster(image).finally(()=>{posterRequestsActive--;drainPosterQueue()});
+ }
+}
+const posterObserver=typeof IntersectionObserver==="undefined"?null:new IntersectionObserver(entries=>{
+ entries.forEach(entry=>{
+  if(entry.isIntersecting){posterObserver.unobserve(entry.target);queuePoster(entry.target)}
+ })
+},{rootMargin:"300px"});
 function draw(){
  profiles();
  const q=norm($("q").value),who=q.length>3?Object.entries(actors()).filter(([n])=>norm(n).includes(q)).flatMap(([,v])=>v):[],a=q?all().filter(i=>norm(i.t).includes(q)||who.includes(i.id)):items(),tl=!q&&$("tl").checked,f=$("f").value,n=a.filter(i=>state[pr+i.id]?.done).length;
  $("stat").textContent=n+" von "+a.length+" gesehen";$("pr").value=n;$("pr").max=a.length;
- $("list").replaceChildren(...a.filter(i=>(!f||(f==="open"?!state[pr+i.id]?.done:i.y===f))).slice(0,q?200:undefined).map(i=>{
-  const l=document.createElement("label"),c=document.createElement("input"),s=document.createElement("span"),m=document.createElement("small");
+ const list=$("list");
+ if(posterObserver)list.querySelectorAll("img.poster").forEach(image=>posterObserver.unobserve(image));
+ list.replaceChildren(...a.filter(i=>(!f||(f==="open"?!state[pr+i.id]?.done:i.y===f))).slice(0,q?200:undefined).map(i=>{
+  const l=document.createElement("label"),poster=document.createElement("img"),c=document.createElement("input"),s=document.createElement("span"),m=document.createElement("small");
+  poster.className="poster";poster.alt="";poster.loading="lazy";poster.dataset.posterTitle=i.t;poster.dataset.posterKind=i.y===S?"tv":"movie";
+  poster.addEventListener("error",()=>{poster.hidden=true},{once:true});
   c.type="checkbox";c.checked=!!state[pr+i.id]?.done;c.disabled=!ready;l.className=c.checked?"done":"";
   s.textContent=i.t;m.textContent=i.y+(IM[i.t]?" "+IM[i.t][1]:"");c.onchange=()=>save(pr+i.id,{...state[pr+i.id],done:c.checked});l.append(c,s,m);l.style?.setProperty("--h",[...i.t].reduce((a,ch)=>(a*31+ch.charCodeAt(0))%360,7));
+  l.prepend(poster);
   const x=document.createElement("a");x.textContent="IMDb";x.target="_blank";x.rel="noopener";x.href=IM[i.t]?"https://www.imdb.com/search/title/?title="+encodeURIComponent(IM[i.t][0])+"&release_date="+IM[i.t][1]+"-01-01,"+IM[i.t][1]+"-12-31":"https://www.imdb.com/search/title/?title_type="+(i.y===F?"feature":"tv_series,tv_miniseries")+"&title="+encodeURIComponent(i.t.replace(/ – Teil \d+$| \((Staffel|Serie|19|20)[^)]*\)|^Anime-Serien: /g,""));l.append(x);
   if(q){m.textContent=i.w;const b=document.createElement("button");b.type="button";b.textContent="Zeitstrahl";b.onclick=e=>{e.preventDefault();$("g").value="";$("ge").value="";fill();$("q").value="";$("tl").checked=true;draw()};l.append(b)}
   if(tl){const y=document.createElement("em");y.textContent=YR[$("w").value]?.[i.t]||"";s.append(y);l.classList.add("tl")}
-  return l}))}
+  return l}));
+ list.querySelectorAll("img.poster").forEach(image=>{
+  if(posterObserver)posterObserver.observe(image);
+  else queuePoster(image);
+ });
+}
 let queue=Promise.resolve();
 let ready=false;
 let serverConnected=false;
@@ -119,6 +200,12 @@ function save(id,v){
  })}
 $("pf").onchange=()=>{pr=$("pf").value;try{localStorage.setItem("profil",pr)}catch(e){}draw()};
 $("pb").onclick=()=>{const v=$("pn").value.trim();if(!v||!ready)return;const n=[...(state.profiles?.n||["Pascal","Baby","Profil 3","Profil 4"])];n[PF.indexOf(pr)]=v;$("pn").value="";save("profiles",{n})};
+$("posterRetry").onclick=()=>{
+ posterUnavailable=false;posterCache.clear();posterStatus("Poster werden erneut gesucht.");
+ const images=$("list").querySelectorAll("img.poster");
+ if(posterObserver)images.forEach(image=>posterObserver.observe(image));
+ else images.forEach(queuePoster);
+};
 $("q").oninput=$("f").onchange=$("w").onchange=$("tl").onchange=draw;
 $("add").onsubmit=e=>{e.preventDefault();const t=$("t").value.trim();if(!t||!ready)return;save("c-"+Date.now(),{t,y:$("y").value,w:$("w").value,done:false});$("t").value=""};
 draw();
