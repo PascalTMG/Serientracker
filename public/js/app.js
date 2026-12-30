@@ -33,15 +33,30 @@ more[KO]=L("Mission: Rohr frei!|Unternehmen Petticoat|M*A*S*H|Stripes – Ich gl
 names.push(KO);names.sort((a,b)=>a.localeCompare(b,"de"));
 GE["Komödie"]+="|"+KO+"|Hot Shots";
 more["Hot Shots"]=L("Hot Shots!|Hot Shots! Der 2. Versuch");names.push("Hot Shots");names.sort((a,b)=>a.localeCompare(b,"de"));
+const TITLE_GENRE_CATEGORIES={
+ "Action":["Action"],"Abenteuer":["Abenteuer"],"Drama":["Drama"],"Thriller":["Thriller"],
+ "Krimi":["Krimi"],"Liebesfilm":["Liebesfilm"],"Western":["Western"],
+ "Kriegsfilm":["Krieg"],"Musical":["Musik"],"Dark Romance":["Liebesfilm"],
+ "Horror":["Horror"],"Fantasy":["Fantasy"],"Science-Fiction":["Science Fiction"],
+ "Komödie":["Komödie"],"Familie & Animation":["Familie","Animation"]
+};
+function requestedGenreFilters(){
+ const filters=[];
+ const selectedGenre=$("mg").value;
+ if(selectedGenre)filters.push([selectedGenre]);
+ const categoryGenres=TITLE_GENRE_CATEGORIES[$("ge").value];
+ if(categoryGenres)filters.push(categoryGenres);
+ return filters;
+}
 function fill(){const g=$("g").value,old=$("w").value;
  $("g").options[0].text="Alle Reihen ("+names.length+")";
  const l=names.filter(n=>{const k=$("ge").value;return !k||GE[k].split("|").includes(n)}).filter(n=>!g||(g==="par"?n in par:g==="myth"?n in myth||n==="Percy Jackson":g==="anime"?animeSet.includes(n):((more[n]||base).length>=10)===(g==="big")));
  $("w").replaceChildren(...l.map(n=>new Option(n)));
  $("w").value=l.includes(old)?old:l.includes("MCU")?"MCU":l[0]}
 fill();
-$("ge").replaceChildren(new Option("Alle Genres",""),...Object.keys(GE).map(n=>new Option(n)));
-$("ge").onchange=()=>{$("g").value="";fill();draw()};
-$("g").onchange=()=>{fill();draw()};
+$("ge").replaceChildren(new Option("Reihen-Kategorie: Alle",""),...Object.keys(GE).map(n=>new Option(n)));
+$("ge").onchange=()=>{$("g").value="";fill();draw();if(requestedGenreFilters().length)loadGenreCatalog()};
+$("g").onchange=()=>{fill();draw();if(requestedGenreFilters().length)loadGenreCatalog()};
 const state={};
 const key=t=>"s-"+t.toLowerCase().replace(/[^a-z0-9]+/g,"-");
 const norm=s=>s.toLowerCase().replace(/[^a-z0-9äöüß]/g,"");
@@ -167,13 +182,13 @@ function actors(){const r={"Jackie Chan":["Jackie Chan","Jackie Chan – Nebenro
 const mediaCache=new Map(),mediaRequests=new Map(),posterQueue=[];
 const mediaGenres=new Map();
 let posterUnavailable=false,posterRequestsActive=0;
-let selectedPerson=null,selectedCredits=[],personSearchSequence=0,genreFilterLoading=false;
+let selectedPerson=null,selectedCredits=[],personSearchSequence=0,genreFilterLoading=false,genreLoadSequence=0;
 function posterStatus(message){$("posterStatus").textContent=message}
 function updateMediaGenreOptions(){
  const select=$("mg"),current=select.value;
  const options=new Map(Array.from(select.options).slice(1).map(option=>[option.value,option.textContent]));
  for(const name of mediaGenres.values())options.set(name,name);
- select.replaceChildren(new Option("Alle Film- und Seriengenres",""),...Array.from(options,([value,label])=>new Option(label,value)).sort((a,b)=>a.text.localeCompare(b.text,"de")));
+ select.replaceChildren(new Option("Titelgenre: Alle",""),...Array.from(options,([value,label])=>new Option(label,value)).sort((a,b)=>a.text.localeCompare(b.text,"de")));
  select.value=current;
 }
 function posterTitle(item){
@@ -360,14 +375,18 @@ async function searchPeople(query){
 }
 async function loadGenreCatalog(){
  const query=$("q").value.trim(),catalog=selectedPerson?matchingPersonItems():query?all().filter(item=>norm(item.t).includes(norm(query))):items();
- const work=[...catalog];
- genreFilterLoading=true;posterStatus("Genres der aktuellen Reihe werden geladen …");
+ const sequence=++genreLoadSequence,work=catalog.filter(item=>!mediaCache.has(mediaKey(item)));
+ genreFilterLoading=work.length>0;
+ if(!genreFilterLoading){draw();posterStatus("Genres aktualisiert.");return}
+ posterStatus("Film- und Seriengenres werden geladen …");
+ draw();
  await Promise.all(Array.from({length:3},async()=>{
   while(work.length){
    const item=work.shift();
    if(item)await findMedia(item);
   }
  }));
+ if(sequence!==genreLoadSequence)return;
  genreFilterLoading=false;
  posterStatus("Genres aktualisiert.");
  draw();
@@ -406,16 +425,16 @@ function draw(){
  profiles();
  const query=$("q").value.trim(),q=norm(query),who=q.length>3?Object.entries(actors()).filter(([n])=>norm(n).includes(q)).flatMap(([,v])=>v):[];
  const a=selectedPerson?matchingPersonItems():q?all().filter(i=>norm(i.t).includes(q)||who.includes(i.id)):items();
- const selectedGenre=$("mg").value;
+ const genreFilters=requestedGenreFilters();
  const filtered=a.filter(item=>{
-  if(!selectedGenre||genreFilterLoading)return true;
+  if(!genreFilters.length)return true;
   const cached=mediaCache.get(mediaKey(item));
-  return cached?.genreNames?.includes(selectedGenre)||false;
+  return Boolean(cached)&&genreFilters.every(group=>group.some(name=>cached.genreNames.includes(name)));
  });
  const tl=!q&&!selectedPerson&&$("tl").checked,f=$("f").value,n=filtered.filter(i=>state[pr+i.id]?.done).length;
  $("timelineOrder").hidden=!tl;
  $("timelineNote").hidden=!tl;
- $("stat").textContent=n+" von "+filtered.length+" gesehen";$("pr").value=n;$("pr").max=filtered.length;
+ $("stat").textContent=genreFilterLoading?"Genres werden geladen …":n+" von "+filtered.length+" gesehen";$("pr").value=n;$("pr").max=filtered.length;
  if(selectedPerson)$("stat").textContent=selectedPerson.name+" – "+n+" von "+filtered.length+" gefundenen Titeln gesehen";
  const list=$("list");
  list.classList.toggle("timeline",tl);
@@ -549,12 +568,15 @@ $("q").oninput=()=>{
  selectedPerson=null;selectedCredits=[];renderPeople([]);
  window.clearTimeout(peopleSearchTimer);
  const query=$("q").value.trim();
- peopleSearchTimer=window.setTimeout(()=>searchPeople(query),300);
+ peopleSearchTimer=window.setTimeout(()=>{
+  searchPeople(query);
+  if(requestedGenreFilters().length)loadGenreCatalog();
+ },300);
  draw();
 };
 $("mg").onchange=()=>{
- if(!$("mg").value){genreFilterLoading=false;draw();return}
- loadGenreCatalog();
+ if(requestedGenreFilters().length)loadGenreCatalog();
+ else{genreLoadSequence++;genreFilterLoading=false;draw()}
 };
 $("tl").onchange=()=>{
  draw();
@@ -568,7 +590,7 @@ $("f").onchange=()=>{
  draw();
  if($("f").value==="Film"||$("f").value==="Serie")loadTimelineCatalog();
 };
-$("w").onchange=draw;
+$("w").onchange=()=>{draw();if(requestedGenreFilters().length)loadGenreCatalog()};
 $("add").onsubmit=e=>{e.preventDefault();const t=$("t").value.trim();if(!t||!ready)return;save("c-"+Date.now(),{t,y:$("y").value,w:$("w").value,done:false});$("t").value=""};
 $("pinForm").onsubmit=async e=>{e.preventDefault();await unlockSelectedProfile()};
 $("pinCancel").onclick=()=>{$("pinForm").hidden=true;$("faces").hidden=false;$("pinMessage").textContent=""};
