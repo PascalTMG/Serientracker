@@ -3,6 +3,7 @@ import {
   clearSessionCookies,
   configuration,
   parseBody,
+  profileTokenForRequest,
   readCookies,
   send
 } from "./supabase.js";
@@ -36,7 +37,10 @@ export default async function handler(req, res) {
     try {
       const auth = await authenticatedUser(req, res);
       if (!auth) return send(res, 401, { error: "Sign in required" });
-      return send(res, 200, { user: { id: auth.user.id, email: auth.user.email } });
+      return send(res, 200, {
+        user: { id: auth.user.id, email: auth.user.email },
+        activeProfile: profileTokenForRequest(req, auth.user.id)
+      });
     } catch (error) {
       console.error("Auth session error:", error);
       return send(res, 503, { error: error.message });

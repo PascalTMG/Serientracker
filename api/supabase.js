@@ -19,6 +19,12 @@ export function send(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
+export function appendCookies(res, cookies) {
+  const current = res.getHeader?.("Set-Cookie");
+  const existing = Array.isArray(current) ? current : current ? [current] : [];
+  res.setHeader("Set-Cookie", [...existing, ...cookies]);
+}
+
 export function readCookies(req) {
   return Object.fromEntries((req.headers.cookie || "").split(";").map(part => {
     const separator = part.indexOf("=");
@@ -35,14 +41,36 @@ export function readCookies(req) {
 export function clearSessionCookies(req, res) {
   const secure = process.env.VERCEL === "1" || req.headers["x-forwarded-proto"] === "https";
   const flags = `Path=/; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}; Max-Age=0`;
-  res.setHeader("Set-Cookie", [`tracker_access=; ${flags}`, `tracker_refresh=; ${flags}`]);
+  res.setHeader("Set-Cookie", [
+    `tracker_access=; ${flags}`,
+    `tracker_refresh=; ${flags}`,
+    `tracker_profile=; ${flags}`
+  ]);
+}
+
+export function setProfileCookie(req, res, token) {
+  const secure = process.env.VERCEL === "1" || req.headers["x-forwarded-proto"] === "https";
+  const flags = `Path=/; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}; Max-Age=2592000`;
+  appendCookies(res, [`tracker_profile=${encodeURIComponent(token)}; ${flags}`]);
+}
+
+export function clearProfileCookie(req, res) {
+  const secure = process.env.VERCEL === "1" || req.headers["x-forwarded-proto"] === "https";
+  const flags = `Path=/; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}; Max-Age=0`;
+  appendCookies(res, [`tracker_profile=; ${flags}`]);
+}
+
+export function profileTokenForRequest(req, userId) {
+  const cookies = readCookies(req);
+  const token = req.headers["x-profile-token"] || cookies.tracker_profile;
+  return verifyProfileToken(token, userId);
 }
 
 function writeSessionCookies(req, res, session) {
   const secure = process.env.VERCEL === "1" || req.headers["x-forwarded-proto"] === "https";
   const flags = `Path=/; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`;
   const accessAge = Math.max(60, Math.min(Number(session.expires_in) || 3600, 86_400));
-  res.setHeader("Set-Cookie", [
+  appendCookies(res, [
     `tracker_access=${encodeURIComponent(session.access_token)}; ${flags}; Max-Age=${accessAge}`,
     `tracker_refresh=${encodeURIComponent(session.refresh_token)}; ${flags}; Max-Age=2592000`
   ]);
@@ -121,7 +149,7 @@ export function createProfileToken(userId, profileKey) {
   const payload = Buffer.from(JSON.stringify({
     userId,
     profileKey,
-    exp: Math.floor(Date.now() / 1000) + 8 * 60 * 60
+    exp: Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60
   })).toString("base64url");
   const signature = createHmac("sha256", serviceKey).update(payload).digest("base64url");
   return `${payload}.${signature}`;

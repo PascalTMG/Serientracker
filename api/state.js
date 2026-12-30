@@ -2,8 +2,8 @@ import {
   authenticatedUser,
   databaseRequest,
   parseBody,
+  profileTokenForRequest,
   send,
-  verifyProfileToken
 } from "./supabase.js";
 
 const validEntry = value => typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
@@ -79,7 +79,7 @@ export default async function handler(req, res) {
         return send(res, 413, { error: "Entry is too large" });
       }
 
-      const profileKey = verifyProfileToken(req.headers["x-profile-token"], userId);
+      const profileKey = profileTokenForRequest(req, userId);
       if (!profileKey) return send(res, 403, { error: "Unlock a profile first" });
 
       const profileEntry = body.id.match(/^(p[1-4])-(.+)$/);
@@ -113,7 +113,7 @@ export default async function handler(req, res) {
 
     const profileKey = url.searchParams.get("profile") || "";
     if (!validProfile(profileKey) ||
-      verifyProfileToken(req.headers["x-profile-token"], userId) !== profileKey) {
+      profileTokenForRequest(req, userId) !== profileKey) {
       return send(res, 403, { error: "Unlock this profile first" });
     }
 

@@ -33,20 +33,9 @@ more[KO]=L("Mission: Rohr frei!|Unternehmen Petticoat|M*A*S*H|Stripes – Ich gl
 names.push(KO);names.sort((a,b)=>a.localeCompare(b,"de"));
 GE["Komödie"]+="|"+KO+"|Hot Shots";
 more["Hot Shots"]=L("Hot Shots!|Hot Shots! Der 2. Versuch");names.push("Hot Shots");names.sort((a,b)=>a.localeCompare(b,"de"));
-const TITLE_GENRE_CATEGORIES={
- "Action":["Action"],"Abenteuer":["Abenteuer"],"Drama":["Drama"],"Thriller":["Thriller"],
- "Krimi":["Krimi"],"Liebesfilm":["Liebesfilm"],"Western":["Western"],
- "Kriegsfilm":["Krieg"],"Musical":["Musik"],"Dark Romance":["Liebesfilm"],
- "Horror":["Horror"],"Fantasy":["Fantasy"],"Science-Fiction":["Science Fiction"],
- "Komödie":["Komödie"],"Familie & Animation":["Familie","Animation"]
-};
 function requestedGenreFilters(){
- const filters=[];
  const selectedGenre=$("mg").value;
- if(selectedGenre)filters.push([selectedGenre]);
- const categoryGenres=TITLE_GENRE_CATEGORIES[$("ge").value];
- if(categoryGenres)filters.push(categoryGenres);
- return filters;
+ return selectedGenre?[selectedGenre]:[];
 }
 function fill(){const g=$("g").value,old=$("w").value;
  $("g").options[0].text="Alle Reihen ("+names.length+")";
@@ -254,10 +243,15 @@ async function searchMedia(item,kind,title){
   [result.title,result.originalTitle].some(value=>value&&wanted.has(normalizedMediaTitle(value)))
  )||null;
 }
-async function findMedia(item){
+const mediaRetryAt=new Map();
+async function findMedia(item,{retryUnmatched=false}={}){
  const initialKind=item.y===S?"tv":"movie";
  const key=mediaKey(item);
- if(mediaCache.has(key))return mediaCache.get(key);
+ if(mediaCache.has(key)){
+  const cached=mediaCache.get(key);
+  if(cached!==null||!retryUnmatched||Date.now()-(mediaRetryAt.get(key)||0)<60_000)return cached;
+  mediaRetryAt.set(key,Date.now());
+ }
  if(mediaRequests.has(key))return mediaRequests.get(key);
  const request=(async()=>{
   if(posterUnavailable)return null;
@@ -375,7 +369,7 @@ async function searchPeople(query){
 }
 async function loadGenreCatalog(){
  const query=$("q").value.trim(),catalog=selectedPerson?matchingPersonItems():query?all().filter(item=>norm(item.t).includes(norm(query))):items();
- const sequence=++genreLoadSequence,work=catalog.filter(item=>!mediaCache.has(mediaKey(item)));
+ const sequence=++genreLoadSequence,work=catalog.filter(item=>!mediaCache.get(mediaKey(item))?.genreNames);
  genreFilterLoading=work.length>0;
  if(!genreFilterLoading){draw();posterStatus("Genres aktualisiert.");return}
  posterStatus("Film- und Seriengenres werden geladen …");
@@ -383,7 +377,7 @@ async function loadGenreCatalog(){
  await Promise.all(Array.from({length:3},async()=>{
   while(work.length){
    const item=work.shift();
-   if(item)await findMedia(item);
+   if(item)await findMedia(item,{retryUnmatched:true});
   }
  }));
  if(sequence!==genreLoadSequence)return;
@@ -427,9 +421,9 @@ function draw(){
  const a=selectedPerson?matchingPersonItems():q?all().filter(i=>norm(i.t).includes(q)||who.includes(i.id)):items();
  const genreFilters=requestedGenreFilters();
  const filtered=a.filter(item=>{
-  if(!genreFilters.length)return true;
+  if(!genreFilters.length||genreFilterLoading)return true;
   const cached=mediaCache.get(mediaKey(item));
-  return Boolean(cached)&&genreFilters.every(group=>group.some(name=>cached.genreNames.includes(name)));
+  return Boolean(cached)&&genreFilters.every(name=>cached.genreNames.includes(name));
  });
  const tl=!q&&!selectedPerson&&$("tl").checked,f=$("f").value,n=filtered.filter(i=>state[pr+i.id]?.done).length;
  $("timelineOrder").hidden=!tl;
@@ -475,6 +469,11 @@ function draw(){
    s.append(y);l.classList.add("tl");
   }
   return l}));
+ if(genreFilters.length&&!genreFilterLoading&&!filtered.length){
+  const empty=document.createElement("p");empty.className="hint";
+  empty.textContent="Keine passenden Titel gefunden. Prüfe die TMDb-Genre-Daten oder wähle ein anderes Genre.";
+  list.append(empty);
+ }
  list.querySelectorAll("img.poster").forEach(image=>{
   if(posterObserver)posterObserver.observe(image);
   else queuePoster(image);
@@ -489,15 +488,14 @@ function persistCache(){
  }catch{}
 }
 function save(id,v){
- if(!ready||!profileToken)return;
- const activeToken=profileToken;
+ if(!ready||!activeProfileKey)return;
  state[id]=v;draw();
  pendingWrites=pendingWrites.filter(entry=>entry.id!==id);
  pendingWrites.push({id,value:v});
  persistCache();
  queue=queue.then(async()=>{
   try{
-   await api("/api/state",{method:"POST",profileToken:activeToken,body:JSON.stringify({id,value:v})});
+   await api("/api/state",{method:"POST",body:JSON.stringify({id,value:v})});
    pendingWrites=pendingWrites.filter(entry=>entry.id!==id);
    persistCache();serverConnected=true;
    $("msg").textContent="Mit Supabase gespeichert.";
@@ -546,7 +544,9 @@ async function migrateLegacyData(){
  }catch(error){$("msg").textContent="Alte lokale Daten konnten nicht vollständig importiert werden: "+error.message}
 }
 $("pf").onchange=()=>selectProfile(profileInfo[PF.indexOf($("pf").value)]);
-$("switchProfile").onclick=()=>{
+$("switchProfile").onclick=async()=>{
+ try{await fetch("/api/profiles",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"lock"})})}
+ catch(error){$("msg").textContent="Profilwechsel konnte nicht gespeichert werden: "+error.message;return}
  profileChooser();
 };
 $("pb").onclick=async()=>{
@@ -595,7 +595,7 @@ $("add").onsubmit=e=>{e.preventDefault();const t=$("t").value.trim();if(!t||!rea
 $("pinForm").onsubmit=async e=>{e.preventDefault();await unlockSelectedProfile()};
 $("pinCancel").onclick=()=>{$("pinForm").hidden=true;$("faces").hidden=false;$("pinMessage").textContent=""};
 $("pinChange").onclick=()=>{
- if(!profileToken)return;
+ if(!activeProfileKey)return;
  $("who").hidden=false;$("faces").hidden=true;$("pinForm").hidden=true;
  $("pinChangeMessage").textContent="";$("pinChangeForm").hidden=false;$("oldProfilePin").focus();
 };
@@ -627,11 +627,18 @@ $("authForm").onsubmit=async e=>{
   const data=await result.json().catch(()=>({}));
   if(!result.ok)throw new Error(data.error||"Anmeldung fehlgeschlagen");
   if(data.confirmationRequired){$("authMessage").textContent="Bitte bestätige zuerst deine E-Mail-Adresse und melde dich danach an.";return}
-  signedInUser=data.user;
+  const session=await fetch("/api/auth",{credentials:"same-origin",headers:{Accept:"application/json"}});
+  const sessionData=await session.json().catch(()=>({}));
+  if(!session.ok)throw new Error(sessionData.error||"Angemeldet, Sitzung konnte aber nicht geladen werden.");
+  signedInUser=sessionData.user;
   profileInfo=await api("/api/profiles");
-  $("authPanel").hidden=true;$("who").querySelector("h2").textContent="Wer schaut gerade?";
-  profileChooser();
   $("authPanel").hidden=true;
+  if(sessionData.activeProfile&&profileInfo.some(profile=>profile.key===sessionData.activeProfile&&profile.hasPin)){
+   activeProfileKey=sessionData.activeProfile;pr=PF[PK.indexOf(activeProfileKey)];
+   profileInfo.forEach(profile=>{if(profile.key===activeProfileKey)$("activeProfile").textContent=profile.name});
+   $("appMain").hidden=false;$("who").hidden=true;
+   await loadProfileState();
+  }else profileChooser();
  }catch(error){$("authMessage").textContent=error.message}
 };
 $("signOut").onclick=async()=>{
@@ -650,7 +657,12 @@ draw();
   signedInUser=data.user;
   profileInfo=await api("/api/profiles");
   $("authPanel").hidden=true;
-  profileChooser();
+  if(data.activeProfile&&profileInfo.some(profile=>profile.key===data.activeProfile&&profile.hasPin)){
+   activeProfileKey=data.activeProfile;pr=PF[PK.indexOf(activeProfileKey)];
+   profileInfo.forEach(profile=>{if(profile.key===activeProfileKey)$("activeProfile").textContent=profile.name});
+   $("appMain").hidden=false;$("who").hidden=true;
+   await loadProfileState();
+  }else profileChooser();
  }catch(error){
   $("authPanel").hidden=false;
   $("authMessage").textContent=error.message==="Sign in required"?"Bitte melde dich an.":error.message;

@@ -3,10 +3,12 @@ import { promisify } from "node:util";
 import {
   authenticatedUser,
   createProfileToken,
+  clearProfileCookie,
   databaseRequest,
   parseBody,
+  profileTokenForRequest,
+  setProfileCookie,
   send,
-  verifyProfileToken
 } from "./supabase.js";
 
 const scrypt = promisify(scryptCallback);
@@ -85,8 +87,7 @@ export default async function handler(req, res) {
     const auth = await authenticatedUser(req, res);
     if (!auth) return send(res, 401, { error: "Sign in required" });
     const userId = auth.user.id;
-    const profileToken = req.headers["x-profile-token"];
-    const unlockedProfile = verifyProfileToken(profileToken, userId);
+    const unlockedProfile = profileTokenForRequest(req, userId);
 
     if (req.method === "GET") {
       const profiles = await listProfiles(userId);
@@ -117,6 +118,10 @@ export default async function handler(req, res) {
       }));
       return send(res, 200, { ok: true });
     }
+    if (body.action === "lock") {
+      clearProfileCookie(req, res);
+      return send(res, 200, { ok: true });
+    }
     if (!validProfile(body.profileKey)) {
       return send(res, 400, { error: "Invalid profile" });
     }
@@ -137,8 +142,10 @@ export default async function handler(req, res) {
         return send(res, 403, { error: "Falsche PIN." });
       }
       await clearFailures(userId, profile.profile_key);
+      const token = createProfileToken(userId, profile.profile_key);
+      setProfileCookie(req, res, token);
       return send(res, 200, {
-        profileToken: createProfileToken(userId, profile.profile_key),
+        profileToken: token,
         profile: { key: profile.profile_key, name: profile.name, hasPin: true }
       });
     }
@@ -165,8 +172,10 @@ export default async function handler(req, res) {
         }
       );
       await clearFailures(userId, profile.profile_key);
+      const token = createProfileToken(userId, profile.profile_key);
+      setProfileCookie(req, res, token);
       return send(res, 200, {
-        profileToken: createProfileToken(userId, profile.profile_key),
+        profileToken: token,
         profile: { key: profile.profile_key, name: profile.name, hasPin: true }
       });
     }
